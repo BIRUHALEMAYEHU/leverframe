@@ -12,8 +12,7 @@ struct BerthLabel {
   U32 berth_id = 0;
 };
 
-// Train describer panel. LF-A: Clear path drops exclusive ownership while a
-// peer still holds a raw pointer into the same heap label.
+// Train describer panel — berth labels for TD stepping.
 class TrainDescriber {
  public:
   void clear();

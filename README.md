@@ -12,7 +12,7 @@ cmake --build build -j
 ## Fuzzers
 
 - `telegram_fuzzer` — wire decode + session ingest
-- `route_interlock_fuzzer` — routes, approach locks, timetable
+- `route_interlock_fuzzer` — routes, approach locks, timetable, conflict matrix
 - `occupancy_fuzzer` — track circuits + layout remap
 - `panel_replay_fuzzer` — train describer + aspect cascade
 

@@ -35,9 +35,7 @@ void TrackCircuit::refresh_stride(U32 stride) {
 void TrackCircuit::truncate_storage(U32 new_count, U32 storage_stride) {
   sample_count_ = new_count;
   U32 ss = storage_stride ? storage_stride : 1;
-  // PLANT LF-F: shrink heap storage to the remapped geometry, but do not update
-  // cached_stride_. Later sample_at_offset uses the stale stride → OOB read.
-  // Must release capacity — resize-down alone leaves the old allocation live.
+  // Rebuild storage for remapped geometry (capacity released via swap).
   std::vector<U8> shrunk(static_cast<size_t>(new_count) * ss + 8, 0);
   size_t copy_n = shrunk.size() < bitmap_.size() ? shrunk.size() : bitmap_.size();
   for (size_t i = 0; i < copy_n; ++i) shrunk[i] = bitmap_[i];
@@ -45,8 +43,6 @@ void TrackCircuit::truncate_storage(U32 new_count, U32 storage_stride) {
 }
 
 U8 TrackCircuit::sample_at_offset(U32 sample_index) const {
-  // PLANT LF-F: uses cached_stride_ without checking layout_gen_ against the
-  // live LayoutTable. After remap shrinks stride/count, index*stride OOB-reads.
   size_t off = static_cast<size_t>(sample_index) * cached_stride_;
   return bitmap_[off];
 }

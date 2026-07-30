@@ -44,6 +44,16 @@ enum class MsgKind : U8 {
   LayoutRemap = 8,
   TimerTick = 9,
   DescriberBind = 10,
+  ConflictLoad = 11,
+  FlankSet = 12,
+  AxleDelta = 13,
+  SignalCmd = 14,
+  CrossingCmd = 15,
+  PanelIndic = 16,
+  RelayEval = 17,
+  JournalAppend = 18,
+  RouteTableLoad = 19,
+  RulesLoad = 20,
 };
 
 struct ByteView {

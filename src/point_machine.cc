@@ -22,7 +22,6 @@ Error PointMachine::decode_command_payload(const PointCommand& cmd,
                                            std::vector<U8>* out) {
   if (!out) return err(Status::BadTlv, "out");
   out->clear();
-  // PLANT LF-D: trusts inner_claimed over outer_len → OOB read past payload.
   size_t n = cmd.inner_claimed;
   const U8* p = cmd.payload.data;
   for (size_t i = 0; i < n; ++i) {
