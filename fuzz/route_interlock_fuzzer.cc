@@ -11,9 +11,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   (void)session.conflict_digest();
   (void)session.routes().fold_digest();
   (void)session.flanks().fold_digest();
-  (void)session.lock_bridge().read_locked_byte(0);
   (void)session.aspect_bridge().endpoint_lamp_byte(session.signals());
-  (void)session.journal_tap().replay_coil_byte(0);
-  (void)session.crossing_gate().gate_label_byte();
+  (void)session.journal_tap().replay_ring_byte(0);
+  (void)session.crossing_gate().index_at(0);
   return 0;
 }

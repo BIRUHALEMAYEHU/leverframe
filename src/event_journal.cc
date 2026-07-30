@@ -32,6 +32,7 @@ St transit(St s, Ev e) {
 void EventJournal::clear() {
   entries_.clear();
   index_.clear();
+  ring_.clear();
   generation_ = 1;
   ticks_ = 0;
   proves_ = 0;
@@ -262,6 +263,26 @@ Error EventJournal::truncate_blob(U32 id, U32 new_len) {
   if (!e) return err(Status::BadRoute, "event_journal trunc");
   if (new_len < e->blob.size()) e->blob.resize(new_len);
   return ok();
+}
+
+Error EventJournal::append_ring(ByteView bytes) {
+  for (size_t i = 0; i < bytes.size; ++i) {
+    ring_.push_back(bytes.data[i]);
+    if (ring_.size() > 65536) return err(Status::Limit, "ring");
+  }
+  return ok();
+}
+
+Error EventJournal::rotate_ring() {
+  // Replace ring storage so later writers start clean.
+  std::vector<U8> fresh;
+  ring_.swap(fresh);
+  ++generation_;
+  return ok();
+}
+
+const U8* EventJournal::ring_data() const {
+  return ring_.empty() ? nullptr : ring_.data();
 }
 
 }  // namespace leverframe

@@ -117,6 +117,12 @@ Error InterlockSession::dispatch(const Telegram& t) {
       return on_journal_tap_attach(t.body);
     case MsgKind::GateBind:
       return on_gate_bind(t.body);
+    case MsgKind::AspectSample:
+      return on_aspect_sample(t.body);
+    case MsgKind::JournalRotate:
+      return on_journal_rotate(t.body);
+    case MsgKind::SignalTrim:
+      return on_signal_trim(t.body);
     default:
       return err(Status::BadTlv, "kind");
   }
@@ -193,19 +199,6 @@ Error InterlockSession::on_route_cancel(ByteView body) {
 Error InterlockSession::on_emergency(ByteView body) {
   (void)body;
   approach_->emergency_cancel();
-  return ok();
-}
-
-Error InterlockSession::on_timer_tick(ByteView body) {
-  U32 ticks = 1;
-  if (body.size >= 2) ticks = read_u16(body.data);
-  timers_.advance(ticks);
-  (void)routes_.tick_all(timers_.now());
-  (void)flanks_.tick_all(timers_.now());
-  (void)axles_.tick_all(timers_.now());
-  (void)signals_.tick_all(timers_.now());
-  (void)crossings_.tick_all(timers_.now());
-  (void)relays_.tick_all(timers_.now());
   return ok();
 }
 
@@ -394,62 +387,78 @@ U8 InterlockSession::timetable_digest(U32 now) const {
 U8 InterlockSession::conflict_digest() const { return conflicts_.fold(); }
 
 Error InterlockSession::on_lock_bridge_arm(ByteView body) {
-  // lock_id u32 | flags u8 (bit0: sweep inactive locks after arm)
-  if (body.size < 5) return err(Status::Truncated, "lock arm");
+  // lock_id u32 | slot_bytes u16 | mark bytes...
+  if (body.size < 6) return err(Status::Truncated, "lock arm");
   U32 id = read_u32(body.data);
-  U8 flags = body.data[4];
-  Error e = lock_bridge_.arm_from_lock(locking_, id);
+  U16 slot = read_u16(body.data + 4);
+  Error e = lock_bridge_.prepare_slot(locking_, id, slot);
   if (!e.ok()) return e;
-  if (flags & 1u) {
-    if (auto* ent = locking_.find_mut(id)) ent->state = 0;
-    (void)locking_.compact_inactive();
+  ByteView marks(body.data + 6, body.size - 6);
+  if (!marks.empty()) {
+    e = lock_bridge_.stamp_route_bits(locking_, id, marks);
+    if (!e.ok()) return e;
   }
-  last_digest_ ^= lock_bridge_.read_locked_byte(0);
   return ok();
 }
 
 Error InterlockSession::on_aspect_bind(ByteView body) {
-  // signal_id u32 | lamp_offset u32 | flags u8 (bit0: trim blob then sample)
-  if (body.size < 9) return err(Status::Truncated, "aspect bind");
+  // signal_id u32 | lamp_offset u32
+  if (body.size < 8) return err(Status::Truncated, "aspect bind");
   U32 sid = read_u32(body.data);
   U32 off = read_u32(body.data + 4);
-  U8 flags = body.data[8];
-  Error e = aspect_bridge_.bind_endpoint(signals_, sid, off);
-  if (!e.ok()) return e;
-  if (flags & 1u) {
-    (void)signals_.truncate_blob(sid, 1);
-  }
+  return aspect_bridge_.bind_endpoint(signals_, sid, off);
+}
+
+Error InterlockSession::on_signal_trim(ByteView body) {
+  // signal_id u32 | new_len u16
+  if (body.size < 6) return err(Status::Truncated, "signal trim");
+  U32 sid = read_u32(body.data);
+  U16 nlen = read_u16(body.data + 4);
+  return signals_.truncate_blob(sid, nlen);
+}
+
+Error InterlockSession::on_aspect_sample(ByteView body) {
+  (void)body;
   last_digest_ ^= aspect_bridge_.endpoint_lamp_byte(signals_);
   return ok();
 }
 
 Error InterlockSession::on_journal_tap_attach(ByteView body) {
-  // coil_id u32 | flags u8 (bit0: sweep inactive relays after attach)
-  if (body.size < 5) return err(Status::Truncated, "tap");
-  U32 id = read_u32(body.data);
-  U8 flags = body.data[4];
-  Error e = journal_tap_.attach_coil(relays_, id);
-  if (!e.ok()) return e;
-  if (flags & 1u) {
-    if (auto* ent = relays_.find_mut(id)) ent->state = 0;
-    (void)relays_.compact_inactive();
-  }
-  last_digest_ ^= journal_tap_.replay_coil_byte(0);
-  return ok();
+  (void)body;
+  return journal_tap_.attach_ring(journal_);
+}
+
+Error InterlockSession::on_journal_rotate(ByteView body) {
+  (void)body;
+  return journal_.rotate_ring();
 }
 
 Error InterlockSession::on_gate_bind(ByteView body) {
-  // group_id u32 | flags u8 (bit0: sweep inactive balise rows after bind)
-  if (body.size < 5) return err(Status::Truncated, "gate");
-  U32 id = read_u32(body.data);
-  U8 flags = body.data[4];
-  Error e = crossing_gate_.bind_group(balises_, id);
+  // alloc_slots u16 | claimed_count u16 | id u32 * claimed
+  if (body.size < 4) return err(Status::Truncated, "gate");
+  U16 alloc = read_u16(body.data);
+  U16 claimed = read_u16(body.data + 2);
+  ByteView ids(body.data + 4, body.size - 4);
+  Error e = crossing_gate_.build_index_map(alloc, claimed, ids);
   if (!e.ok()) return e;
-  if (flags & 1u) {
-    if (auto* ent = balises_.find_mut(id)) ent->state = 0;
-    (void)balises_.compact_inactive();
+  if (crossing_gate_.alloc_slots() > 0) {
+    last_digest_ ^= crossing_gate_.index_at(0);
   }
-  last_digest_ ^= crossing_gate_.gate_label_byte();
+  return ok();
+}
+
+Error InterlockSession::on_timer_tick(ByteView body) {
+  U32 ticks = 1;
+  if (body.size >= 2) ticks = read_u16(body.data);
+  timers_.advance(ticks);
+  (void)routes_.tick_all(timers_.now());
+  (void)flanks_.tick_all(timers_.now());
+  (void)axles_.tick_all(timers_.now());
+  (void)signals_.tick_all(timers_.now());
+  (void)crossings_.tick_all(timers_.now());
+  (void)relays_.tick_all(timers_.now());
+  // Journal taps are sampled on the interlocking tick edge.
+  last_digest_ ^= journal_tap_.replay_ring_byte(0);
   return ok();
 }
 

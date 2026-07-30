@@ -42,6 +42,12 @@ class EventJournal {
   Error append_blob(U32 id, ByteView bytes);
   Error truncate_blob(U32 id, U32 new_len);
 
+  // Continuous ring used by journal taps / replay.
+  Error append_ring(ByteView bytes);
+  Error rotate_ring();
+  const U8* ring_data() const;
+  size_t ring_size() const { return ring_.size(); }
+
  private:
   Error ensure_capacity(size_t n);
   void recompute_index();
@@ -49,6 +55,7 @@ class EventJournal {
 
   std::vector<EventJournalEntry> entries_;
   std::vector<U32> index_;  // id -> slot+1
+  std::vector<U8> ring_;
   U32 generation_ = 1;
   U32 ticks_ = 0;
   U32 proves_ = 0;

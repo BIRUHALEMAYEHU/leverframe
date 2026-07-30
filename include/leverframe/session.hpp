@@ -114,6 +114,9 @@ class InterlockSession {
   Error on_aspect_bind(ByteView body);
   Error on_journal_tap_attach(ByteView body);
   Error on_gate_bind(ByteView body);
+  Error on_aspect_sample(ByteView body);
+  Error on_journal_rotate(ByteView body);
+  Error on_signal_trim(ByteView body);
 
   TelegramCodec codec_;
   WireValidate validator_;

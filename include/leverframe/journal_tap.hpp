@@ -1,23 +1,21 @@
 #pragma once
 
-#include "leverframe/relay_ladder.hpp"
+#include "leverframe/event_journal.hpp"
 #include "leverframe/types.hpp"
 
 namespace leverframe {
 
-// Journal-side tap onto a relay coil image for replay digests.
+// Journal-side tap onto the event journal ring for replay digests.
 class JournalTap {
  public:
   void clear();
-  Error attach_coil(RelayLadder& relays, U32 coil_id);
-  U8 replay_coil_byte(U32 offset) const;
-  bool attached() const { return coil_ != nullptr; }
-  U32 coil_id() const { return coil_id_; }
+  Error attach_ring(EventJournal& journal);
+  U8 replay_ring_byte(U32 offset) const;
+  bool attached() const { return ring_ != nullptr; }
 
  private:
-  const U8* coil_ = nullptr;
-  size_t coil_len_ = 0;
-  U32 coil_id_ = 0;
+  const U8* ring_ = nullptr;
+  size_t ring_len_ = 0;
 };
 
 }  // namespace leverframe
