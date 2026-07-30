@@ -1,0 +1,7 @@
+# ClusterFuzzLite continuous fuzzing config
+language: c++
+fuzzing_engines:
+  - libfuzzer
+sanitizers:
+  - address
+main_repo: .
