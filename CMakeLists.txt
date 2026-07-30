@@ -48,6 +48,10 @@ set(LEVERFRAME_SOURCES
   src/occupancy_merge.cc
   src/circuit_group.cc
   src/berth_stack.cc
+  src/lock_bridge.cc
+  src/aspect_bridge.cc
+  src/journal_tap.cc
+  src/crossing_gate.cc
 )
 
 add_library(leverframe ${LEVERFRAME_SOURCES})

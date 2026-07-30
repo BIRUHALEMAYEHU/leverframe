@@ -1,6 +1,7 @@
 #pragma once
 
 #include "leverframe/approach_lock.hpp"
+#include "leverframe/aspect_bridge.hpp"
 #include "leverframe/aspect_graph.hpp"
 #include "leverframe/aspect_prove.hpp"
 #include "leverframe/axle_counter.hpp"
@@ -11,14 +12,17 @@
 #include "leverframe/circuit_group.hpp"
 #include "leverframe/conflict_matrix.hpp"
 #include "leverframe/crc32.hpp"
+#include "leverframe/crossing_gate.hpp"
 #include "leverframe/event_journal.hpp"
 #include "leverframe/flank_protection.hpp"
 #include "leverframe/ground_frame.hpp"
 #include "leverframe/indication_panel.hpp"
 #include "leverframe/interlocking_rules.hpp"
+#include "leverframe/journal_tap.hpp"
 #include "leverframe/lamp_proving.hpp"
 #include "leverframe/layout_table.hpp"
 #include "leverframe/level_crossing.hpp"
+#include "leverframe/lock_bridge.hpp"
 #include "leverframe/occupancy_merge.hpp"
 #include "leverframe/overlap_calc.hpp"
 #include "leverframe/panel_button.hpp"
@@ -77,6 +81,12 @@ class InterlockSession {
   RelayLadder& relays() { return relays_; }
   EventJournal& journal() { return journal_; }
   InterlockingRules& rules() { return rules_; }
+  LockBridge& lock_bridge() { return lock_bridge_; }
+  AspectBridge& aspect_bridge() { return aspect_bridge_; }
+  JournalTap& journal_tap() { return journal_tap_; }
+  CrossingGate& crossing_gate() { return crossing_gate_; }
+  TrackLocking& locking() { return locking_; }
+  BaliseGroup& balises() { return balises_; }
 
  private:
   Error dispatch(const Telegram& t);
@@ -100,6 +110,10 @@ class InterlockSession {
   Error on_journal_append(ByteView body);
   Error on_route_table_load(ByteView body);
   Error on_rules_load(ByteView body);
+  Error on_lock_bridge_arm(ByteView body);
+  Error on_aspect_bind(ByteView body);
+  Error on_journal_tap_attach(ByteView body);
+  Error on_gate_bind(ByteView body);
 
   TelegramCodec codec_;
   WireValidate validator_;
@@ -141,6 +155,10 @@ class InterlockSession {
   OccupancyMerge occ_merge_;
   CircuitGroup circuit_group_;
   BerthStack berth_stack_;
+  LockBridge lock_bridge_;
+  AspectBridge aspect_bridge_;
+  JournalTap journal_tap_;
+  CrossingGate crossing_gate_;
   U8 last_digest_ = 0;
 };
 

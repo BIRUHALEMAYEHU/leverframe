@@ -54,6 +54,10 @@ enum class MsgKind : U8 {
   JournalAppend = 18,
   RouteTableLoad = 19,
   RulesLoad = 20,
+  LockBridgeArm = 21,
+  AspectBind = 22,
+  JournalTapAttach = 23,
+  GateBind = 24,
 };
 
 struct ByteView {

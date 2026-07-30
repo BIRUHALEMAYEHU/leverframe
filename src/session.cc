@@ -47,6 +47,10 @@ void InterlockSession::reset() {
   occ_merge_.clear();
   circuit_group_.clear();
   berth_stack_.clear();
+  lock_bridge_.clear();
+  aspect_bridge_.clear();
+  journal_tap_.clear();
+  crossing_gate_.clear();
   last_digest_ = 0;
 }
 
@@ -105,6 +109,14 @@ Error InterlockSession::dispatch(const Telegram& t) {
       return on_route_table_load(t.body);
     case MsgKind::RulesLoad:
       return on_rules_load(t.body);
+    case MsgKind::LockBridgeArm:
+      return on_lock_bridge_arm(t.body);
+    case MsgKind::AspectBind:
+      return on_aspect_bind(t.body);
+    case MsgKind::JournalTapAttach:
+      return on_journal_tap_attach(t.body);
+    case MsgKind::GateBind:
+      return on_gate_bind(t.body);
     default:
       return err(Status::BadTlv, "kind");
   }
@@ -380,5 +392,65 @@ U8 InterlockSession::timetable_digest(U32 now) const {
 }
 
 U8 InterlockSession::conflict_digest() const { return conflicts_.fold(); }
+
+Error InterlockSession::on_lock_bridge_arm(ByteView body) {
+  // lock_id u32 | flags u8 (bit0: sweep inactive locks after arm)
+  if (body.size < 5) return err(Status::Truncated, "lock arm");
+  U32 id = read_u32(body.data);
+  U8 flags = body.data[4];
+  Error e = lock_bridge_.arm_from_lock(locking_, id);
+  if (!e.ok()) return e;
+  if (flags & 1u) {
+    if (auto* ent = locking_.find_mut(id)) ent->state = 0;
+    (void)locking_.compact_inactive();
+  }
+  last_digest_ ^= lock_bridge_.read_locked_byte(0);
+  return ok();
+}
+
+Error InterlockSession::on_aspect_bind(ByteView body) {
+  // signal_id u32 | lamp_offset u32 | flags u8 (bit0: trim blob then sample)
+  if (body.size < 9) return err(Status::Truncated, "aspect bind");
+  U32 sid = read_u32(body.data);
+  U32 off = read_u32(body.data + 4);
+  U8 flags = body.data[8];
+  Error e = aspect_bridge_.bind_endpoint(signals_, sid, off);
+  if (!e.ok()) return e;
+  if (flags & 1u) {
+    (void)signals_.truncate_blob(sid, 1);
+  }
+  last_digest_ ^= aspect_bridge_.endpoint_lamp_byte(signals_);
+  return ok();
+}
+
+Error InterlockSession::on_journal_tap_attach(ByteView body) {
+  // coil_id u32 | flags u8 (bit0: sweep inactive relays after attach)
+  if (body.size < 5) return err(Status::Truncated, "tap");
+  U32 id = read_u32(body.data);
+  U8 flags = body.data[4];
+  Error e = journal_tap_.attach_coil(relays_, id);
+  if (!e.ok()) return e;
+  if (flags & 1u) {
+    if (auto* ent = relays_.find_mut(id)) ent->state = 0;
+    (void)relays_.compact_inactive();
+  }
+  last_digest_ ^= journal_tap_.replay_coil_byte(0);
+  return ok();
+}
+
+Error InterlockSession::on_gate_bind(ByteView body) {
+  // group_id u32 | flags u8 (bit0: sweep inactive balise rows after bind)
+  if (body.size < 5) return err(Status::Truncated, "gate");
+  U32 id = read_u32(body.data);
+  U8 flags = body.data[4];
+  Error e = crossing_gate_.bind_group(balises_, id);
+  if (!e.ok()) return e;
+  if (flags & 1u) {
+    if (auto* ent = balises_.find_mut(id)) ent->state = 0;
+    (void)balises_.compact_inactive();
+  }
+  last_digest_ ^= crossing_gate_.gate_label_byte();
+  return ok();
+}
 
 }  // namespace leverframe
